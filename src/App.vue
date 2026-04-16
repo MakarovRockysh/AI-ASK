@@ -57,72 +57,74 @@
         </div>
       </section>
 
-      <!-- 结果区：仅查询后出现 -->
+      <!-- 结果区：仅查询后出现（导出 PDF 时截取此区域，与屏幕展示一致） -->
       <template v-else-if="resultCase">
-        <section class="card q-strip">
-          <span class="q-label">当前查询</span>
-          <span class="q-val">{{ displayQuery }}</span>
-        </section>
+        <div ref="exportAreaRef" class="export-area">
+          <section class="card q-strip">
+            <span class="q-label">当前查询</span>
+            <span class="q-val">{{ displayQuery }}</span>
+          </section>
 
-        <section class="card narrative-block">
-          <h3 class="block-title"><span class="icon">📋</span> 数据说明</h3>
-          <p class="narrative">{{ resultCase.narrative }}</p>
-        </section>
+          <section class="card narrative-block">
+            <h3 class="block-title"><span class="icon">📋</span> 数据说明</h3>
+            <p class="narrative">{{ resultCase.narrative }}</p>
+          </section>
 
-        <section v-if="resultCase.kpis?.length" class="kpi-grid">
-          <div v-for="(k, i) in resultCase.kpis" :key="i" class="kpi-card">
-            <div class="kpi-label">{{ k.label }}</div>
-            <div class="kpi-value">
-              {{ k.value }}<span v-if="k.unit" class="kpi-unit">{{ k.unit }}</span>
+          <section v-if="resultCase.kpis?.length" class="kpi-grid">
+            <div v-for="(k, i) in resultCase.kpis" :key="i" class="kpi-card">
+              <div class="kpi-label">{{ k.label }}</div>
+              <div class="kpi-value">
+                {{ k.value }}<span v-if="k.unit" class="kpi-unit">{{ k.unit }}</span>
+              </div>
+              <div class="kpi-meta">
+                <span>{{ k.hint }}</span>
+                <span v-if="k.trend" class="kpi-trend">{{ k.trend }}</span>
+              </div>
             </div>
-            <div class="kpi-meta">
-              <span>{{ k.hint }}</span>
-              <span v-if="k.trend" class="kpi-trend">{{ k.trend }}</span>
+          </section>
+
+          <section class="card">
+            <h3 class="block-title"><span class="icon">📊</span> 明细数据</h3>
+            <p class="section-desc">{{ resultCase.sectionDesc }}</p>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th v-for="h in resultCase.tableHeaders" :key="h">{{ h }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(row, i) in resultCase.tableRows" :key="i">
+                    <td v-for="(cell, j) in row" :key="j">{{ cell }}</td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
-          </div>
-        </section>
+            <ul v-if="resultCase.dataHighlights?.length" class="highlights">
+              <li v-for="(line, i) in resultCase.dataHighlights" :key="i">{{ line }}</li>
+            </ul>
+          </section>
 
-        <section class="card">
-          <h3 class="block-title"><span class="icon">📊</span> 明细数据</h3>
-          <p class="section-desc">{{ resultCase.sectionDesc }}</p>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th v-for="h in resultCase.tableHeaders" :key="h">{{ h }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="(row, i) in resultCase.tableRows" :key="i">
-                  <td v-for="(cell, j) in row" :key="j">{{ cell }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <ul v-if="resultCase.dataHighlights?.length" class="highlights">
-            <li v-for="(line, i) in resultCase.dataHighlights" :key="i">{{ line }}</li>
-          </ul>
-        </section>
+          <section class="card chart-section">
+            <h3 class="block-title"><span class="icon">📈</span> 可视化</h3>
+            <div ref="chartRef" class="chart-box" />
+          </section>
 
-        <section class="card chart-section">
-          <h3 class="block-title"><span class="icon">📈</span> 可视化</h3>
-          <div ref="chartRef" class="chart-box" />
-        </section>
+          <section class="card ai-bottom">
+            <div class="ai-bottom-head">
+              <span class="ai-badge">AI 分析建议</span>
+              <span class="ai-sub">基于当前查询与模拟数据，仅供参考</span>
+            </div>
+            <div class="ai-body">
+              <pre class="ai-pre">{{ resultCase.aiSuggestion }}</pre>
+            </div>
+          </section>
+        </div>
 
         <div class="actions">
           <button type="button" class="btn-excel" @click="exportExcel">导出 Excel</button>
           <button type="button" class="btn-pdf" @click="exportPdf">导出 PDF</button>
         </div>
-
-        <section class="card ai-bottom">
-          <div class="ai-bottom-head">
-            <span class="ai-badge">AI 分析建议</span>
-            <span class="ai-sub">基于当前查询与模拟数据，仅供参考</span>
-          </div>
-          <div class="ai-body">
-            <pre class="ai-pre">{{ resultCase.aiSuggestion }}</pre>
-          </div>
-        </section>
       </template>
 
       <section v-else class="card empty">
@@ -135,6 +137,7 @@
 
 <script setup>
 import * as echarts from 'echarts';
+import html2canvas from 'html2canvas';
 import { ref, computed, nextTick, onUnmounted } from 'vue';
 import { demoCases } from './demoCases.js';
 
@@ -143,6 +146,7 @@ const displayQuery = ref('');
 const resultCaseId = ref(null);
 const highlightedCaseId = ref(null);
 const chartRef = ref(null);
+const exportAreaRef = ref(null);
 const isThinking = ref(false);
 const thinkingStepText = ref('正在解析问题意图…');
 let chartInstance = null;
@@ -236,57 +240,158 @@ function destroyChart() {
 function exportExcel() {
   if (!resultCase.value) return;
   import('xlsx').then((XLSX) => {
-    const rows = resultCase.value.exportRows();
-    const ws = XLSX.utils.json_to_sheet(rows);
+    const c = resultCase.value;
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, '数据');
-    const safe = (displayQuery.value || '查询').slice(0, 24);
-    XLSX.writeFile(wb, `AI问数_${safe}_${Date.now()}.xlsx`);
+
+    const overview = [
+      ['查询', displayQuery.value || '—'],
+      [],
+      ['数据说明'],
+      [c.narrative],
+      [],
+      ['指标', '数值', '单位', '说明', '趋势'],
+      ...(c.kpis || []).map((k) => [k.label, k.value, k.unit || '', k.hint || '', k.trend || '']),
+    ];
+    const wsOverview = XLSX.utils.aoa_to_sheet(overview);
+    wsOverview['!cols'] = [{ wch: 12 }, { wch: 36 }, { wch: 8 }, { wch: 28 }, { wch: 12 }];
+    XLSX.utils.book_append_sheet(wb, wsOverview, '概览');
+
+    const detailAoa = [c.tableHeaders, ...c.tableRows];
+    const wsDetail = XLSX.utils.aoa_to_sheet(detailAoa);
+    const nCols = c.tableHeaders.length;
+    wsDetail['!cols'] = Array.from({ length: nCols }, (_, i) => ({ wch: i === 0 ? 18 : 14 }));
+    XLSX.utils.book_append_sheet(wb, wsDetail, '明细数据');
+
+    if (c.dataHighlights?.length) {
+      const hlAoa = [['数据要点'], ...c.dataHighlights.map((line) => [line])];
+      const wsHl = XLSX.utils.aoa_to_sheet(hlAoa);
+      wsHl['!cols'] = [{ wch: 90 }];
+      XLSX.utils.book_append_sheet(wb, wsHl, '数据要点');
+    }
+
+    const aiAoa = [['AI 分析建议'], [c.aiSuggestion]];
+    const wsAi = XLSX.utils.aoa_to_sheet(aiAoa);
+    wsAi['!cols'] = [{ wch: 100 }];
+    XLSX.utils.book_append_sheet(wb, wsAi, 'AI建议');
+
+    XLSX.writeFile(wb, `AI问数_${Date.now()}.xlsx`);
   });
 }
 
-function exportPdf() {
-  if (!resultCase.value) return;
-  import('jspdf').then(({ jsPDF }) => {
-    const doc = new jsPDF();
-    let y = 16;
-    doc.setFontSize(14);
-    doc.text('AI 问数 · 查询结果', 14, y);
-    y += 8;
-    doc.setFontSize(9);
-    const qLines = doc.splitTextToSize(`查询：${displayQuery.value || '—'}`, 180);
-    doc.text(qLines, 14, y);
-    y += qLines.length * 4 + 4;
-    doc.setFontSize(10);
-    doc.text('数据表（节选）', 14, y);
-    y += 5;
-    doc.setFontSize(8);
-    const headers = resultCase.value.tableHeaders;
-    const colW = 180 / Math.min(headers.length, 6);
-    let x = 14;
-    headers.slice(0, 6).forEach((h, i) => {
-      doc.text(String(h).slice(0, 10), x + i * colW, y);
-    });
-    y += 4;
-    resultCase.value.tableRows.slice(0, 18).forEach((row) => {
-      row.slice(0, 6).forEach((cell, i) => {
-        doc.text(String(cell).slice(0, 12), x + i * colW, y);
-      });
-      y += 4;
-      if (y > 278) {
-        doc.addPage();
-        y = 16;
-      }
-    });
-    y += 6;
-    doc.setFontSize(10);
-    doc.text('AI 分析建议', 14, y);
-    y += 5;
-    doc.setFontSize(8);
-    const aiLines = doc.splitTextToSize(resultCase.value.aiSuggestion.replace(/\n+/g, ' '), 180);
-    doc.text(aiLines, 14, y);
-    doc.save(`AI问数_${Date.now()}.pdf`);
+/** 将长图按 A4 高度切片写入多页 PDF（避免中文矢量字体缺失导致的乱码） */
+function addCanvasToPdf(canvas, pdf) {
+  const pageWidth = pdf.internal.pageSize.getWidth();
+  const pageHeight = pdf.internal.pageSize.getHeight();
+  const imgWidth = pageWidth;
+  const imgHeight = (canvas.height * imgWidth) / canvas.width;
+  const srcWidth = canvas.width;
+  const srcHeight = canvas.height;
+
+  if (imgHeight <= pageHeight + 0.5) {
+    pdf.addImage(canvas.toDataURL('image/png', 1.0), 'PNG', 0, 0, imgWidth, imgHeight);
+    return;
+  }
+
+  const pageHeightPx = (pageHeight / imgHeight) * srcHeight;
+  let y = 0;
+  let first = true;
+  while (y < srcHeight) {
+    const h = Math.min(pageHeightPx, srcHeight - y);
+    const slice = document.createElement('canvas');
+    slice.width = srcWidth;
+    slice.height = h;
+    const ctx = slice.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, slice.width, slice.height);
+    ctx.drawImage(canvas, 0, y, srcWidth, h, 0, 0, srcWidth, h);
+    const hMm = (h / srcHeight) * imgHeight;
+    if (!first) pdf.addPage();
+    pdf.addImage(slice.toDataURL('image/png', 1.0), 'PNG', 0, 0, imgWidth, hMm);
+    first = false;
+    y += h;
+  }
+}
+
+function styleExportClone(clonedDoc) {
+  const root = clonedDoc.querySelector('.export-area');
+  if (!root) return;
+  root.style.background = '#ffffff';
+  root.style.color = '#1a1a1a';
+  root.style.padding = '12px';
+  clonedDoc.querySelectorAll('.export-area .card').forEach((el) => {
+    el.style.background = '#f4f6f8';
+    el.style.border = '1px solid #cfd6de';
+    el.style.color = '#1a1a1a';
+    el.style.boxShadow = 'none';
   });
+  clonedDoc.querySelectorAll('.export-area .q-label').forEach((el) => {
+    el.style.color = '#555';
+  });
+  clonedDoc.querySelectorAll('.export-area .q-val').forEach((el) => {
+    el.style.color = '#7a5a10';
+  });
+  clonedDoc.querySelectorAll('.export-area .narrative, .export-area .section-desc').forEach((el) => {
+    el.style.color = '#333';
+  });
+  clonedDoc.querySelectorAll('.export-area .kpi-card').forEach((el) => {
+    el.style.background = '#ffffff';
+    el.style.border = '1px solid #ddd';
+  });
+  clonedDoc.querySelectorAll('.export-area .kpi-label').forEach((el) => {
+    el.style.color = '#555';
+  });
+  clonedDoc.querySelectorAll('.export-area .kpi-value').forEach((el) => {
+    el.style.color = '#8a6a18';
+  });
+  clonedDoc.querySelectorAll('.export-area .kpi-meta').forEach((el) => {
+    el.style.color = '#666';
+  });
+  clonedDoc.querySelectorAll('.export-area table th').forEach((el) => {
+    el.style.color = '#5c4a12';
+    el.style.borderBottom = '1px solid #ccc';
+  });
+  clonedDoc.querySelectorAll('.export-area table td').forEach((el) => {
+    el.style.color = '#222';
+    el.style.borderBottom = '1px solid #e8e8e8';
+  });
+  clonedDoc.querySelectorAll('.export-area .highlights li').forEach((el) => {
+    el.style.color = '#333';
+  });
+  clonedDoc.querySelectorAll('.export-area .ai-body').forEach((el) => {
+    el.style.background = '#fafafa';
+    el.style.border = '1px solid #ddd';
+  });
+  clonedDoc.querySelectorAll('.export-area .ai-pre').forEach((el) => {
+    el.style.color = '#222';
+    el.style.background = 'transparent';
+  });
+  clonedDoc.querySelectorAll('.export-area .ai-badge').forEach((el) => {
+    el.style.color = '#111';
+  });
+  clonedDoc.querySelectorAll('.export-area .ai-sub').forEach((el) => {
+    el.style.color = '#666';
+  });
+}
+
+async function exportPdf() {
+  if (!resultCase.value || !exportAreaRef.value) return;
+  chartInstance?.resize();
+  await nextTick();
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+  const canvas = await html2canvas(exportAreaRef.value, {
+    scale: 2,
+    useCORS: true,
+    allowTaint: true,
+    backgroundColor: '#ffffff',
+    logging: false,
+    onclone: styleExportClone,
+  });
+
+  const { jsPDF } = await import('jspdf');
+  const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'p' });
+  addCanvasToPdf(canvas, pdf);
+  pdf.save(`AI问数_${Date.now()}.pdf`);
 }
 
 onUnmounted(() => {
@@ -329,6 +434,11 @@ h1 {
   opacity: 0.6;
 }
 .main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.export-area {
   display: flex;
   flex-direction: column;
   gap: 12px;
